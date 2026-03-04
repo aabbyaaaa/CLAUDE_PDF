@@ -27,6 +27,13 @@
 
 **Requirements:** AUDIT-01, AUDIT-02, AUDIT-03, AUDIT-04, AUDIT-05, AUDIT-06, AUDIT-07, AUDIT-08, AUDIT-09, AUDIT-10, AUDIT-11
 
+**Plans:** 3 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Project scaffolding: pyproject.toml, Pydantic models, file discovery, CLI entry point
+- [ ] 01-02-PLAN.md — Audit engine: 9 check categories (metadata, structure, fonts, text, filesize, password, filename)
+- [ ] 01-03-PLAN.md — Report output: CSV writer, HTML dashboard, audit CLI command wiring
+
 **Success criteria:**
 1. Running `pdf_optimizer audit --input-dir ./pdfs` produces `audit-report.csv` and `audit-report.html` without modifying any input PDF.
 2. The HTML report displays a row per PDF with columns for each check, colored PASS (green), FAIL (red), WARNING (yellow).
@@ -178,8 +185,8 @@
 
 ### Filename Normalization
 - **FILE-01**: Rename PDFs to SEO-friendly format (`[category]-[topic]-[type]-[year].pdf`)
-- **FILE-02**: Generate rename preview table (old name → new name) before executing
-- **FILE-03**: Output URL redirect mapping (old path → new path) after renaming
+- **FILE-02**: Generate rename preview table (old name -> new name) before executing
+- **FILE-03**: Output URL redirect mapping (old path -> new path) after renaming
 
 ### Compression
 - **COMP-01**: Compress PDFs over 5MB using Ghostscript
@@ -201,9 +208,10 @@
 | 3 | YES | Verify PyMuPDF 1.27.x Artifact tagging API (exact flag names); verify PNG alpha channel insertion mode; test dynamic bottom-margin detection on actual DGS PDFs |
 | 4 | YES | Confirm GSC `sitemaps.submit` vs Indexing API endpoint; confirm OAuth scope requirements |
 | 5 | YES | Decide draft file format (YAML vs Markdown frontmatter) before writing first API call; design token budget and chunking strategy for long PDFs |
-| 1 | No | Standard PyMuPDF audit patterns — well-documented |
+| 1 | No | Standard PyMuPDF audit patterns -- well-documented |
 
 ---
 
 *Roadmap created: 2026-03-04*
-*Next step: `/gsd:plan-phase 1`*
+*Phase 1 planned: 2026-03-04 -- 3 plans in 3 waves*
+*Next step: `/gsd:execute-phase 1`*
