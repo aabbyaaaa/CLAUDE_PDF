@@ -35,7 +35,7 @@ Plans:
 - [ ] 01-03-PLAN.md — Report output: CSV writer, HTML dashboard, audit CLI command wiring
 
 **Success criteria:**
-1. Running `pdf_optimizer audit --input-dir ./pdfs` produces `audit-report.csv` and `audit-report.html` without modifying any input PDF.
+1. Running `pdf-optimizer --input-dir ./pdfs audit` produces `audit-report.csv` and `audit-report.html` without modifying any input PDF.
 2. The HTML report displays a row per PDF with columns for each check, colored PASS (green), FAIL (red), WARNING (yellow).
 3. A PDF with missing Title metadata is flagged FAIL on AUDIT-02; a PDF with all metadata present passes.
 4. A password-protected PDF is flagged at AUDIT-09 without crashing the run; remaining PDFs continue processing.
