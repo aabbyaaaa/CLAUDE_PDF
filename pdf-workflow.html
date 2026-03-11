@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF 處理流程</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0f0f0f;
+      --bg-secondary: #1a1a1a;
+      --bg-card: #222222;
+      --text-primary: #f2f0ed;
+      --text-secondary: #d0ccc6;
+      --text-muted: #9a958f;
+      --accent-green: #7ecf8b;
+      --accent-green-dim: rgba(126, 207, 139, 0.12);
+      --accent-red: #e07a6c;
+      --accent-red-dim: rgba(224, 122, 108, 0.12);
+      --accent-gold: #d4a853;
+      --accent-gold-dim: rgba(212, 168, 83, 0.12);
+      --accent-blue: #6ca8d4;
+      --accent-blue-dim: rgba(108, 168, 212, 0.12);
+      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-medium: rgba(255, 255, 255, 0.1);
+      --radius: 16px;
+      --radius-sm: 8px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      font-size: 18px;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      line-height: 1.8;
+      font-weight: 400;
+      overflow-x: hidden;
+    }
+
+    /* Noise texture overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* Hero Section */
+    .hero {
+      position: relative;
+      min-height: 60vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 80px 24px;
+      overflow: hidden;
+    }
+
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -30%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 800px;
+      height: 800px;
+      background: radial-gradient(circle, rgba(212, 168, 83, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-medium), transparent);
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-label {
+      font-size: 11px;
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      color: var(--accent-gold);
+      font-weight: 500;
+      margin-bottom: 32px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease forwards 0.2s;
+    }
+
+    .hero-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: clamp(2.5rem, 6vw, 5rem);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      line-height: 1.3;
+      margin-bottom: 24px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease forwards 0.4s;
+    }
+
+    .hero-title span {
+      display: block;
+      background: linear-gradient(135deg, var(--text-primary) 0%, var(--accent-gold) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-subtitle {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      max-width: 480px;
+      margin: 0 auto;
+      opacity: 0;
+      animation: fadeUp 0.8s ease forwards 0.6s;
+    }
+
+    .hero-categories {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      margin-top: 48px;
+      flex-wrap: wrap;
+      opacity: 0;
+      animation: fadeUp 0.8s ease forwards 0.8s;
+    }
+
+    .hero-tag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 20px;
+      border-radius: 100px;
+      font-size: 13px;
+      font-weight: 400;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-secondary);
+    }
+
+    .hero-tag .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .hero-tag.green .dot { background: var(--accent-green); }
+    .hero-tag.red .dot { background: var(--accent-red); }
+    .hero-tag.gold .dot { background: var(--accent-gold); }
+
+    /* Main Layout */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Section Base */
+    .section {
+      padding: 80px 0;
+      position: relative;
+    }
+
+    .section + .section::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(100%, 600px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-medium), transparent);
+    }
+
+    /* Section Header */
+    .section-header {
+      margin-bottom: 48px;
+    }
+
+    .section-number {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1rem;
+      letter-spacing: 4px;
+      color: var(--accent-gold);
+      margin-bottom: 16px;
+      font-weight: 700;
+    }
+
+    .section-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: clamp(1.5rem, 3vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 12px;
+    }
+
+    .section-desc {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      max-width: 560px;
+    }
+
+    /* Classification Grid */
+    .classify-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 680px) {
+      .classify-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .classify-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 32px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s ease, transform 0.3s ease;
+    }
+
+    .classify-card:hover {
+      border-color: var(--border-medium);
+      transform: translateY(-2px);
+    }
+
+    .classify-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+    }
+
+    .classify-card.green::before { background: linear-gradient(90deg, var(--accent-green), transparent); }
+    .classify-card.red::before { background: linear-gradient(90deg, var(--accent-red), transparent); }
+
+    .classify-card .card-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 20px;
+    }
+
+    .classify-card.green .card-icon {
+      background: var(--accent-green-dim);
+      color: var(--accent-green);
+    }
+
+    .classify-card.red .card-icon {
+      background: var(--accent-red-dim);
+      color: var(--accent-red);
+    }
+
+    .card-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      letter-spacing: 0.02em;
+    }
+
+    .card-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .card-list li::before {
+      content: '';
+      flex-shrink: 0;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      margin-top: 10px;
+      background: var(--text-muted);
+    }
+
+    .classify-card.green .card-list li::before { background: var(--accent-green); }
+    .classify-card.red .card-list li::before { background: var(--accent-red); }
+
+    /* Process Items */
+    .process-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 16px;
+    }
+
+    .process-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 24px;
+      text-align: center;
+      position: relative;
+      transition: border-color 0.3s ease, transform 0.3s ease;
+    }
+
+    .process-item:hover {
+      border-color: var(--accent-gold);
+      transform: translateY(-2px);
+    }
+
+    .process-item .item-icon {
+      font-size: 28px;
+      margin-bottom: 12px;
+      display: block;
+    }
+
+    .process-item .item-label {
+      font-weight: 500;
+      font-size: 0.95rem;
+      margin-bottom: 6px;
+    }
+
+    .process-item .item-note {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .process-item .item-note.highlight {
+      color: var(--accent-gold);
+      font-weight: 500;
+    }
+
+    .process-item.optional {
+      opacity: 0.45;
+      border-style: dashed;
+    }
+
+    .process-item.optional:hover {
+      opacity: 0.7;
+    }
+
+    .process-item.has-preview {
+      cursor: pointer;
+    }
+
+    .process-item .preview-popup {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      left: 50%;
+      transform: translateX(-50%) scale(0.95);
+      width: 320px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 10;
+    }
+
+    .process-item.has-preview:hover .preview-popup {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .preview-popup img {
+      width: 100%;
+      border-radius: 4px;
+      display: block;
+    }
+
+    /* Explanation Block */
+    .explain-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 40px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .explain-block::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 3px;
+      background: linear-gradient(180deg, var(--accent-gold), transparent);
+    }
+
+    .explain-block .explain-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin-bottom: 16px;
+      color: var(--accent-gold);
+    }
+
+    .explain-block p {
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+
+    .explain-block .example {
+      margin-top: 24px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .explain-block .example-label {
+      font-size: 11px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+      font-weight: 500;
+    }
+
+    .example-item {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-sm);
+      padding: 20px 24px;
+      margin-bottom: 12px;
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      line-height: 1.7;
+      border-left: 2px solid var(--accent-gold-dim);
+    }
+
+    /* Unavailable Section */
+    .unavail-grid {
+      display: grid;
+      gap: 24px;
+    }
+
+    .unavail-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 36px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 24px;
+      transition: border-color 0.3s ease;
+    }
+
+    .unavail-card:hover {
+      border-color: var(--border-medium);
+    }
+
+    .unavail-card .step-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Noto Serif TC', serif;
+      font-weight: 700;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+
+    .unavail-card.remake .step-badge {
+      background: var(--accent-red-dim);
+      color: var(--accent-red);
+    }
+
+    .unavail-card.archive .step-badge {
+      background: var(--accent-blue-dim);
+      color: var(--accent-blue);
+    }
+
+    .unavail-card .step-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .unavail-card .step-desc {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      margin-bottom: 16px;
+      line-height: 1.7;
+    }
+
+    .unavail-card .tag-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .unavail-card .tag {
+      font-size: 12px;
+      padding: 4px 14px;
+      border-radius: 100px;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      background: var(--bg-secondary);
+    }
+
+    /* Future Section */
+    .future-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius);
+      padding: 40px;
+      position: relative;
+      overflow: visible;
+    }
+
+    .future-card::after {
+      content: '';
+      position: absolute;
+      top: -100px;
+      right: -100px;
+      width: 300px;
+      height: 300px;
+      background: radial-gradient(circle, var(--accent-gold-dim) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .future-card .future-title {
+      font-family: 'Noto Serif TC', serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .future-card .future-desc {
+      color: var(--text-secondary);
+      font-size: 0.95rem;
+      margin-bottom: 28px;
+    }
+
+    .future-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+      list-style: none;
+      position: relative;
+      z-index: 1;
+    }
+
+    .future-list li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 20px;
+      background: var(--bg-secondary);
+      border-radius: var(--radius-sm);
+      font-size: 0.9rem;
+      font-weight: 400;
+      border: 1px solid var(--border-subtle);
+      transition: border-color 0.3s ease;
+      position: relative;
+    }
+
+    .future-list li:hover {
+      border-color: var(--accent-gold);
+    }
+
+    .future-list li.has-preview {
+      cursor: pointer;
+    }
+
+    .future-list li .preview-popup {
+      position: absolute;
+      bottom: calc(100% + 12px);
+      left: 50%;
+      transform: translateX(-50%) scale(0.95);
+      width: 320px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-medium);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 10;
+    }
+
+    .future-list li.has-preview:hover .preview-popup {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .future-list li .preview-popup img {
+      width: 100%;
+      border-radius: 4px;
+      display: block;
+    }
+
+    .future-list li .check {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--accent-gold-dim);
+      color: var(--accent-gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+
+    .future-list li .required {
+      font-size: 11px;
+      color: var(--accent-gold);
+      margin-left: auto;
+      font-weight: 500;
+      letter-spacing: 1px;
+    }
+
+    /* Flow Connector */
+    .flow-connector {
+      display: flex;
+      justify-content: center;
+      padding: 32px 0;
+    }
+
+    .flow-connector .arrow {
+      width: 1px;
+      height: 48px;
+      background: linear-gradient(180deg, var(--border-medium), transparent);
+      position: relative;
+    }
+
+    .flow-connector .arrow::after {
+      content: '';
+      position: absolute;
+      bottom: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 8px;
+      height: 8px;
+      border-right: 1px solid var(--text-muted);
+      border-bottom: 1px solid var(--text-muted);
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+    }
+
+    /* Animations */
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .animate-in {
+      opacity: 0;
+      transform: translateY(24px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .animate-in.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .hero {
+        min-height: 50vh;
+        padding: 60px 20px;
+      }
+
+      .section {
+        padding: 48px 0;
+      }
+
+      .classify-card,
+      .explain-block,
+      .unavail-card,
+      .future-card {
+        padding: 24px;
+      }
+
+      .unavail-card {
+        grid-template-columns: 1fr;
+      }
+
+      .process-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="hero-content">
+      <p class="hero-label">Workflow Document</p>
+      <h1 class="hero-title"><span>PDF 處理流程</span></h1>
+      <p class="hero-subtitle">將所有 PDF 分為三大類別，依流程統一處理，確保品質與一致性</p>
+      <div class="hero-categories">
+        <span class="hero-tag green"><span class="dot"></span>可上架的</span>
+        <span class="hero-tag red"><span class="dot"></span>不能上架的</span>
+        <span class="hero-tag gold"><span class="dot"></span>未來的 PDF</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+
+    <!-- Section 1: 前期準備 -->
+    <section class="section animate-in">
+      <div class="section-header">
+        <p class="section-number">01 &mdash; 前期準備</p>
+        <h2 class="section-title">PDF 分類與檢視</h2>
+        <p class="section-desc">雨宸 &amp; 建至檢視所有 PDF，挑出可以上傳到官網的檔案，依來源與語言進行分類。</p>
+      </div>
+
+      <div class="classify-grid">
+        <div class="classify-card green">
+          <div class="card-icon">&#10003;</div>
+          <h3 class="card-title">可上架的</h3>
+          <ul class="card-list">
+            <li>原廠製作的</li>
+            <li>我們自己做的</li>
+          </ul>
+        </div>
+
+        <div class="classify-card red">
+          <div class="card-icon">&#10007;</div>
+          <h3 class="card-title">不能上架的</h3>
+          <ul class="card-list">
+            <li>別人做的</li>
+            <li>英文版本</li>
+            <li>簡體中文版本</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="arrow"></div></div>
+
+    <!-- Section 2: 可上架的 -->
+    <section class="section animate-in">
+      <div class="section-header">
+        <p class="section-number">02 &mdash; 可上架的 PDF</p>
+        <h2 class="section-title">統一處理項目</h2>
+        <p class="section-desc">針對可上架的 PDF，進行以下標準化處理，確保品牌一致性。</p>
+      </div>
+
+      <div class="process-grid">
+        <div class="process-item has-preview">
+          <span class="item-icon">&#9776;</span>
+          <div class="item-label">頁首頁尾</div>
+          <div class="item-note">統一品牌識別</div>
+          <div class="preview-popup">
+            <img src="頁首頁尾.jpg" alt="頁首頁尾範例">
+          </div>
+        </div>
+        <div class="process-item has-preview">
+          <span class="item-icon">&#9638;</span>
+          <div class="item-label">封面封底</div>
+          <div class="item-note">品牌封面設計</div>
+          <div class="preview-popup">
+            <img src="test_pdfs/封面封底.png" alt="封面封底範例">
+          </div>
+        </div>
+        <div class="process-item has-preview">
+          <span class="item-icon">&lt;/&gt;</span>
+          <div class="item-label">Metadata</div>
+          <div class="item-note highlight">作者：待討論</div>
+          <div class="preview-popup">
+            <img src="METADATA.jpg" alt="Metadata 範例">
+          </div>
+        </div>
+        <div class="process-item">
+          <span class="item-icon">Aa</span>
+          <div class="item-label">PDF 標題</div>
+          <div class="item-note highlight">命名邏輯待討論</div>
+        </div>
+        <div class="process-item optional">
+          <span class="item-icon">#</span>
+          <div class="item-label">頁碼</div>
+          <div class="item-note">不一定需要</div>
+        </div>
+        <div class="process-item optional">
+          <span class="item-icon">&#9676;</span>
+          <div class="item-label">浮水印</div>
+          <div class="item-note">不一定需要</div>
+        </div>
+      </div>
+
+      <div class="flow-connector"><div class="arrow"></div></div>
+
+      <div class="explain-block">
+        <h3 class="explain-title">為什麼要統一處理？</h3>
+        <p>統一看過所有 PDF，依版型分類，同一種版型批量處理，提高效率與一致性。</p>
+        <div class="example">
+          <p class="example-label">舉例說明</p>
+          <div class="example-item">
+            雨宸製作的通常都留有固定的頁首頁尾，可以安插同一版的頁首頁尾。
+          </div>
+          <div class="example-item">
+            原廠製作的可以分品牌來看，例如 DLAB 的如果版型都是同一種，可以針對這種版型發想頁首頁尾、封面封底。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="arrow"></div></div>
+
+    <!-- Section 3: 不能上架的 -->
+    <section class="section animate-in">
+      <div class="section-header">
+        <p class="section-number">03 &mdash; 不能上架的 PDF</p>
+        <h2 class="section-title">分流處理策略</h2>
+        <p class="section-desc">不能直接上架的 PDF 分為兩類：需要重製的與不用重製的。</p>
+      </div>
+
+      <div class="unavail-grid">
+        <div class="unavail-card remake">
+          <div class="step-badge">1</div>
+          <div>
+            <h3 class="step-title">需要重製</h3>
+            <p class="step-desc">
+              待討論。將找時間重新檢視這些需重製的 PDF，評估能否透過腳本、AI、OCR 等方式處理。目前試過，效果不好。
+            </p>
+            <div class="tag-row">
+              <span class="tag">別人做的，不能直接上架</span>
+              <span class="tag">其他語言 → 轉繁體中文</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="unavail-card archive">
+          <div class="step-badge">2</div>
+          <div>
+            <h3 class="step-title">不用重製（留檔）</h3>
+            <p class="step-desc">
+              已有對應的繁體中文版本或德記重製版本，其他語言 / 版本僅留檔，不做任何處理。
+            </p>
+            <div class="tag-row">
+              <span class="tag">已有繁中版本</span>
+              <span class="tag">已有德記重製版</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="flow-connector"><div class="arrow"></div></div>
+
+    <!-- Section 4: 未來的 PDF -->
+    <section class="section animate-in">
+      <div class="section-header">
+        <p class="section-number">04 &mdash; 未來的 PDF</p>
+        <h2 class="section-title">製作規範</h2>
+        <p class="section-desc">期望未來的 PDF 製作者在交付時，即完成以下標準項目。</p>
+      </div>
+
+      <div class="future-card">
+        <h3 class="future-title">製作者交付清單</h3>
+        <p class="future-desc">以下為未來所有新製 PDF 必須涵蓋的項目</p>
+        <ul class="future-list">
+          <li>
+            <span class="check">&#10003;</span>
+            H1 ~ H3 標題結構
+            <span class="required">MUST</span>
+          </li>
+          <li class="has-preview">
+            <span class="check">&#10003;</span>
+            Metadata 資訊
+            <div class="preview-popup">
+              <img src="METADATA.jpg" alt="Metadata 範例">
+            </div>
+          </li>
+          <li class="has-preview">
+            <span class="check">&#10003;</span>
+            封面與封底
+            <div class="preview-popup">
+              <img src="test_pdfs/封面封底.png" alt="封面封底範例">
+            </div>
+          </li>
+          <li class="has-preview">
+            <span class="check">&#10003;</span>
+            頁首與頁尾
+            <div class="preview-popup">
+              <img src="頁首頁尾.jpg" alt="頁首頁尾範例">
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    PDF 處理流程 &mdash; 內部文件
+  </footer>
+
+  <script>
+    // Intersection Observer for scroll animations
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      },
+      { threshold: 0.15 }
+    );
+
+    document.querySelectorAll('.animate-in').forEach((el) => {
+      observer.observe(el);
+    });
+  </script>
+
+</body>
+</html>
